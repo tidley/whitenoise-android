@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Machine-assisted open-chat read-aloud copy; fluent review is required before release. -->
+    <string name="tts_auto_read_override_live">Новые сообщения, пока чат открыт</string>
+    <string name="explanation_tts_auto_read_live">Читать вслух новые входящие сообщения, пока этот чат виден на экране. Старые сообщения и ваши отправленные сообщения не читаются. Чтение прекращается при выходе из чата или блокировке телефона и ожидает, пока вы используете микрофон.</string>
+</resources>

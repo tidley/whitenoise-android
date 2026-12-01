@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Machine-assisted open-chat read-aloud copy; fluent review is required before release. -->
+    <string name="tts_auto_read_override_live">Sohbet açıkken yeni mesajlar</string>
+    <string name="explanation_tts_auto_read_live">Bu sohbet görünürken gelen yeni mesajları sesli okur. Önceki mesajlar ve gönderdiğiniz mesajlar okunmaz. Sohbetten çıktığınızda veya telefonu kilitlediğinizde okuma durur ve mikrofonu kullandığınız sürece bekler.</string>
+</resources>

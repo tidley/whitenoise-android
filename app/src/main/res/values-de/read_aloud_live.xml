@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Machine-assisted open-chat read-aloud copy; fluent review is required before release. -->
+    <string name="tts_auto_read_override_live">Neue Nachrichten bei geöffnetem Chat</string>
+    <string name="explanation_tts_auto_read_live">Neue eingehende Nachrichten vorlesen, solange dieser Chat sichtbar ist. Bereits vorhandene Nachrichten und eigene gesendete Nachrichten werden nicht vorgelesen. Das Vorlesen endet, wenn du den Chat verlässt oder das Telefon sperrst, und wartet, solange du das Mikrofon verwendest.</string>
+</resources>

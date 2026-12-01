@@ -394,7 +394,7 @@ class TtsOpenChatReaderTest {
             host.current = TimelinePageFfi(page("old").messages + timelineRecord("new", 1uL, "Edited."), false, false)
             host.ready.value = true
             runCurrent()
-            assertEquals(listOf("Edited."), host.engine.spoken.map { it.text })
+            assertEquals(listOf("Alice: Edited."), host.engine.spoken.map { it.text })
             job.cancel()
         }
 

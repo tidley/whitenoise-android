@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Machine-assisted open-chat read-aloud copy; fluent review is required before release. -->
+    <string name="tts_auto_read_override_live">Nuovi messaggi mentre la chat è aperta</string>
+    <string name="explanation_tts_auto_read_live">Legge ad alta voce i nuovi messaggi in arrivo mentre questa chat è visibile. I messaggi precedenti e quelli che invii tu non vengono letti. La lettura si interrompe quando esci dalla chat o blocchi il telefono e attende mentre usi il microfono.</string>
+</resources>

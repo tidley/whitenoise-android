@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Machine-assisted open-chat read-aloud copy; fluent review is required before release. -->
+    <string name="tts_auto_read_override_live">聊天開啟時朗讀新訊息</string>
+    <string name="explanation_tts_auto_read_live">此聊天在螢幕上可見時，朗讀新收到的訊息。不朗讀既有訊息或你傳送的訊息。離開聊天或鎖定手機時停止朗讀，使用麥克風期間等待。</string>
+</resources>

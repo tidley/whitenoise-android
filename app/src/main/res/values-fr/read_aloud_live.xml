@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Machine-assisted open-chat read-aloud copy; fluent review is required before release. -->
+    <string name="tts_auto_read_override_live">Nouveaux messages quand la discussion est ouverte</string>
+    <string name="explanation_tts_auto_read_live">Lit à voix haute les nouveaux messages reçus tant que cette discussion est visible. Les anciens messages et ceux que vous envoyez ne sont pas lus. La lecture cesse lorsque vous quittez la discussion ou verrouillez le téléphone, et attend pendant que vous utilisez le microphone.</string>
+</resources>

@@ -310,7 +310,8 @@ class TtsAutoReadWiringCoverageTest {
         )
         assertTrue(
             "auto-read history ownership must use the captured account",
-            "ttsHistorySession.onConversationSessionStarted(ownerAccount, groupIdHex)" in source,
+            Regex("ttsHistorySession\\.onConversationSessionStarted\\(\\s*ownerAccount,\\s*groupIdHex,?\\s*\\)")
+                .containsMatchIn(source),
         )
     }
 

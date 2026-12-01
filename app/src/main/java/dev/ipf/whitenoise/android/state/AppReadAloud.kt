@@ -313,10 +313,10 @@ internal class AppReadAloud(
         } else {
             ttsAutoReadPreferences.setConversationOverride(accountRef, groupIdHex, override)
         }
-        if (previous != override &&
-            (previous == TtsAutoReadOverride.LIVE || override == TtsAutoReadOverride.LIVE) &&
-            ownsTtsAutoReadSession(groupIdHex)
-        ) {
+        val changesReaderMode =
+            previous != override &&
+                (previous == TtsAutoReadOverride.LIVE || override == TtsAutoReadOverride.LIVE)
+        if (changesReaderMode && ownsTtsAutoReadSession(groupIdHex)) {
             stopOwnedTtsAutoReadSession()
         }
         reconcileOwnedTtsAutoReadSession()
