@@ -47,7 +47,9 @@ class TtsQueuedSourceGuardTest {
     }
 
     private fun player() =
-        TtsController(FakeSessionFocus(), maxChunkLength = 4_000).also { it.attachEngine(FakeSessionEngine()) }
+        TtsController(FakeSessionFocus(), maxChunkLength = 4_000).also {
+            it.attachEngine(FakeSessionEngine())
+        }
 
     private fun entry(
         body: String,
