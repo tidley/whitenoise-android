@@ -18,4 +18,5 @@ internal fun ttsAutoReadSettingLabelRes(
             }
         TtsAutoReadOverride.ON -> R.string.tts_auto_read_override_on
         TtsAutoReadOverride.OFF -> R.string.tts_auto_read_override_off
+        TtsAutoReadOverride.LIVE -> R.string.tts_auto_read_override_live
     }

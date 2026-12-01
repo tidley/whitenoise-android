@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 enum class TtsAutoReadOverride {
     ON,
     OFF,
+    LIVE,
 }
 
 data class TtsAutoReadPreferenceState(
@@ -14,7 +15,7 @@ data class TtsAutoReadPreferenceState(
 fun resolveConversationAutoRead(
     globalDefaultEnabled: Boolean,
     override: TtsAutoReadOverride?,
-): Boolean = override?.let { it == TtsAutoReadOverride.ON } ?: globalDefaultEnabled
+): Boolean = override?.let { it != TtsAutoReadOverride.OFF } ?: globalDefaultEnabled
 
 /** Captures the policy generation used by one pending auto-read projection. */
 internal fun WhiteNoiseAppState.captureTtsAutoReadPolicy(groupIdHex: String): () -> Boolean {

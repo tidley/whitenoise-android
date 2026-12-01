@@ -79,9 +79,10 @@ class TtsAutoReadWiringCoverageTest {
         val app = source("state/AppReadAloud.kt")
 
         assertTrue(
-            "both auto-read starts must attach their own native continuation",
-            app.split("ttsAutoReadContinuation.start(").size == 3,
+            "both auto-read starts must choose the lifecycle-appropriate native continuation",
+            app.split("startBackgroundContinuation(").size == 4,
         )
+        assertTrue("LIVE must not also start a process-owned consumer", "if (!isOpenChatReader(groupIdHex))" in app)
         assertTrue(
             "live speech must use the existing native window seam",
             "conversationLiveSubscriptions().openTimeline(" in body,
@@ -105,6 +106,35 @@ class TtsAutoReadWiringCoverageTest {
         assertFalse(
             "the disposed screen must not own a competing live collector",
             "if (!seededLastId)" in source("ui/conversation/ConversationTtsEffects.kt"),
+        )
+    }
+
+    @Test
+    fun openChatReaderUsesRetainedNativePagesWithoutBypassingManualHistoryAttachment() {
+        val reader = source("state/TtsOpenChatReader.kt")
+        val effects = source("ui/conversation/ConversationOpenChatReadAloud.kt")
+        val owner = source("state/TtsOpenChatSpeechOwner.kt")
+        val app = source("state/AppReadAloud.kt")
+        assertTrue("reader must revalidate the installed page", "active.latestInstalledWindow()?.page" in reader)
+        assertTrue("unread opens must establish a native latest baseline", "active.returnToLatest()" in reader)
+        assertTrue("manual/capped starts must not claim native reconciliation", "reconciledNativeWindow =" !in app)
+        assertTrue("only native LIVE starts establish reconciliation", "reconciledNativeWindow = true" in effects)
+        assertTrue("manual handover must still pass the history gate", "ttsHistorySession.allowsLiveAppend(" in effects)
+        assertTrue("manual handover must retain the account", "readAloud.ttsSpeechAccountRef == account" in owner)
+        assertTrue("manual handover must retain the chat", "readAloud.ownsTtsAutoReadSession(group)" in owner)
+        assertTrue(
+            "playback ownership must be observed independently of native arrivals",
+            "owner.watchPlayback(microphone, reader.playbackAuthority, current)" in effects,
+        )
+        val watcher = owner.functionBody("watchPlayback")
+        assertTrue("manual starts must wake the watcher", "controller.state," in watcher)
+        assertTrue(
+            "ownership installed after playback commit must wake the watcher",
+            "readAloud.ttsHistorySession.conversationSource," in watcher,
+        )
+        assertTrue(
+            "cleanup must retain the adopted session",
+            "sessionId == readAloud.ttsController.state.value.sessionId" in owner,
         )
     }
 

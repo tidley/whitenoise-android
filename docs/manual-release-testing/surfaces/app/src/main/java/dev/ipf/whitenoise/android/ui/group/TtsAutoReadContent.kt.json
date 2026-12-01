@@ -18,11 +18,18 @@
         "anchor": "fun TtsAutoReadPickerContent(",
         "test_ids": [
           "TTS-001",
-          "TTS-004"
+          "TTS-004",
+          "TTS-006"
         ]
       }
     ],
     "settings_controls": [
+      {
+        "surface": "string:tts_auto_read_override_live",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",
+        "anchor": "R.string.tts_auto_read_override_live",
+        "test_ids": ["TTS-006"]
+      },
       {
         "surface": "string:tts_auto_read_override_off",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",
@@ -43,6 +50,12 @@
       }
     ],
     "source_coverage": [
+      {
+        "surface": "R.string.explanation_tts_auto_read_live",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",
+        "anchor": "R.string.explanation_tts_auto_read_live",
+        "test_ids": ["TTS-006"]
+      },
       {
         "surface": "R.string.explanation_appearance_tts_auto_read_default",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/TtsAutoReadContent.kt",

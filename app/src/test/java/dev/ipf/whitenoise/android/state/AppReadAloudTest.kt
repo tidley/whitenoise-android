@@ -15,7 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +56,177 @@ class AppReadAloudTest {
     fun tearDown() {
         readAloud.ttsController.stop()
         host.close()
+    }
+
+    @Test
+    fun openChatOwnershipDoesNotAdoptPlaybackBeforeItsConversationSourceCommits() {
+        val owner = TtsOpenChatSpeechOwner(readAloud, ACCOUNT_A, GROUP_A)
+        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("This chat.")), Locale.US))
+        assertTrue(owner.ownsSpeech())
+        // Conversation starts publish playback before installing the new account/chat source.
+        assertTrue(readAloud.ttsController.speak(listOf(entry("Uncommitted replacement.")), Locale.US))
+        val replacement = readAloud.ttsController.state.value
+        assertFalse(owner.ownsSpeech())
+        owner.stopOwnedSpeech()
+        assertEquals(replacement, readAloud.ttsController.state.value)
+    }
+
+    @Test
+    fun openChatWatcherAdoptsManualStartWithoutAnArrivalAndDisposalStopsIt() =
+        runTest {
+            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.LIVE)
+            val owner = TtsOpenChatSpeechOwner(readAloud, ACCOUNT_A, GROUP_A)
+            val microphone = MutableStateFlow(false)
+            val authority = MutableStateFlow(true)
+            var visible = true
+            val watcher = backgroundScope.launch { owner.watchPlayback(microphone, authority) { visible } }
+            runCurrent()
+
+            assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Manual selection.")), Locale.US))
+            runCurrent()
+            assertEquals(readAloud.ttsController.state.value.sessionId, owner.sessionId)
+            assertEquals(0, host.continuationsCreated)
+            val firstSession = owner.sessionId
+            assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Replacement manual selection.")), Locale.US))
+            runCurrent()
+            assertTrue(firstSession != owner.sessionId)
+            assertEquals(readAloud.ttsController.state.value.sessionId, owner.sessionId)
+
+            visible = false
+            watcher.cancel()
+            owner.stopOwnedSpeech()
+            assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
+        }
+
+    @Test
+    fun openChatWatcherPausesManualStartWhenMicrophoneWasAlreadyHeld() =
+        runTest {
+            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.LIVE)
+            val owner = TtsOpenChatSpeechOwner(readAloud, ACCOUNT_A, GROUP_A)
+            val microphone = MutableStateFlow(true)
+            val authority = MutableStateFlow(true)
+            val watcher = backgroundScope.launch { owner.watchPlayback(microphone, authority) { true } }
+            runCurrent()
+
+            assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Manual during capture.")), Locale.US))
+            runCurrent()
+            val paused = readAloud.ttsController.state.value
+            assertTrue(paused is TtsState.Paused)
+            assertEquals(paused.sessionId, owner.sessionId)
+
+            microphone.value = false
+            runCurrent()
+            assertTrue(readAloud.ttsController.state.value is TtsState.Speaking)
+            assertEquals(paused.sessionId, readAloud.ttsController.state.value.sessionId)
+            watcher.cancel()
+            owner.stopOwnedSpeech()
+        }
+
+    @Test
+    fun openChatWatcherNeverAdoptsOrStopsOtherChatReplacement() =
+        runTest {
+            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.LIVE)
+            val owner = TtsOpenChatSpeechOwner(readAloud, ACCOUNT_A, GROUP_A)
+            val microphone = MutableStateFlow(false)
+            val authority = MutableStateFlow(true)
+            val watcher = backgroundScope.launch { owner.watchPlayback(microphone, authority) { true } }
+            runCurrent()
+            assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("This chat.")), Locale.US))
+            runCurrent()
+            val adopted = owner.sessionId
+
+            assertTrue(readAloud.speakAloudAutoRead(GROUP_B, listOf(entry("Other chat.")), Locale.US))
+            microphone.value = true
+            runCurrent()
+            val replacement = readAloud.ttsController.state.value
+            assertTrue(replacement is TtsState.Speaking)
+            assertEquals(adopted, owner.sessionId)
+            watcher.cancel()
+            owner.stopOwnedSpeech()
+            assertEquals(replacement, readAloud.ttsController.state.value)
+        }
+
+    @Test
+    fun openChatWatcherDoesNotResumeUserPausedSpeechOrAnExplicitlyChangedCapturePause() =
+        runTest {
+            readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.LIVE)
+            val player = readAloud.ttsController
+            val owner = TtsOpenChatSpeechOwner(readAloud, ACCOUNT_A, GROUP_A)
+            val microphone = MutableStateFlow(false)
+            val authority = MutableStateFlow(true)
+            val watcher = backgroundScope.launch { owner.watchPlayback(microphone, authority) { true } }
+            runCurrent()
+            assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Manual.")), Locale.US))
+            player.pause()
+            runCurrent()
+            microphone.value = true
+            runCurrent()
+            microphone.value = false
+            runCurrent()
+            assertTrue(player.state.value is TtsState.Paused)
+
+            player.resume()
+            microphone.value = true
+            runCurrent()
+            assertTrue(player.state.value is TtsState.Paused)
+            authority.value = false
+            microphone.value = false
+            runCurrent()
+            player.resume()
+            player.pause()
+            val explicitlyPausedGeneration = player.playbackCallbackGeneration()
+            authority.value = true
+            runCurrent()
+            assertTrue(player.state.value is TtsState.Paused)
+            assertEquals(explicitlyPausedGeneration, player.playbackCallbackGeneration())
+            watcher.cancel()
+            owner.stopOwnedSpeech()
+        }
+
+    @Test
+    fun openChatOwnershipAdoptsSameChatManualSpeechButNeverStopsAnUnadoptedReplacement() {
+        readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.LIVE)
+        val owner = TtsOpenChatSpeechOwner(readAloud, ACCOUNT_A, GROUP_A)
+        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("First manual selection.")), Locale.US))
+        assertTrue(owner.ownsSpeech())
+        val first = owner.sessionId
+        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Replacement selection.")), Locale.US))
+        assertTrue(owner.ownsSpeech())
+        assertTrue(first != owner.sessionId)
+        assertEquals(readAloud.ttsController.state.value.sessionId, owner.sessionId)
+
+        assertTrue(readAloud.speakAloudAutoRead(GROUP_B, listOf(entry("Other chat.")), Locale.US))
+        assertFalse(owner.ownsSpeech())
+        val replacement = readAloud.ttsController.state.value
+        owner.stopOwnedSpeech()
+        assertEquals(replacement, readAloud.ttsController.state.value)
+    }
+
+    @Test
+    fun openChatCleanupStopsItsAdoptedSessionAfterAccountSwitchButNotANewAccountSession() {
+        val owner = TtsOpenChatSpeechOwner(readAloud, ACCOUNT_A, GROUP_A)
+        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Account A.")), Locale.US))
+        assertTrue(owner.ownsSpeech())
+        host.activeAccountRef = ACCOUNT_B
+        assertFalse(owner.ownsSpeech())
+        owner.stopOwnedSpeech()
+        assertTrue(readAloud.ttsController.state.value is TtsState.Idle)
+
+        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Account B.")), Locale.US))
+        assertFalse(owner.ownsSpeech())
+        val replacement = readAloud.ttsController.state.value
+        owner.stopOwnedSpeech()
+        assertEquals(replacement, readAloud.ttsController.state.value)
+    }
+
+    @Test
+    fun manualConversationStartInLiveModeDoesNotClaimNativeTailReconciliation() {
+        readAloud.setConversationAutoReadOverride(GROUP_A, TtsAutoReadOverride.LIVE)
+        assertTrue(readAloud.speakAloudAutoRead(GROUP_A, listOf(entry("Manual older slice.")), Locale.US))
+
+        // No pager has proved that this manually selected/capped queue reaches the tail.
+        assertFalse(readAloud.ttsHistorySession.allowsLiveAppend(reconciledNativeWindow = true))
+        assertEquals(0, host.continuationsCreated)
     }
 
     @Test

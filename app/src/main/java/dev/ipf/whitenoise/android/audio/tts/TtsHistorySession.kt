@@ -101,6 +101,7 @@ class TtsHistorySession internal constructor(
     fun onConversationSessionStarted(
         accountRef: String?,
         groupIdHex: String,
+        reconciledNativeWindow: Boolean = false,
     ) {
         val sourceAccount = accountRef?.takeIf { it.isNotBlank() }
         val sourceGroup = groupIdHex.takeIf { it.isNotBlank() }
@@ -126,7 +127,8 @@ class TtsHistorySession internal constructor(
         // arrivals next to unrelated old messages and strand the unqueued
         // remainder — the newer-edge walk pages it instead and reattaches
         // once the queue tail really is the timeline tail.
-        liveTailAttached = timelineTailId != null && timelineTailId == controller.queuedMessageIds().lastOrNull()
+        liveTailAttached = reconciledNativeWindow ||
+            (timelineTailId != null && timelineTailId == controller.queuedMessageIds().lastOrNull())
         lastKnownTimelineTailId = timelineTailId
     }
 

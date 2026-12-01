@@ -156,6 +156,7 @@ internal class TtsAutoReadContinuation(
     private val maxRetainedTextChars: Int = 1_048_576,
 ) {
     private var job: Job? = null
+    private val sourceGuard = TtsQueuedSourceGuard()
 
     fun start(
         account: String,
@@ -349,18 +350,7 @@ internal class TtsAutoReadContinuation(
      * Compare that effective body, not a raw event or a visible controller's optimistic overlay.
      * A subsequent native edit, deletion or invalidation revokes captured speech without a screen.
      */
-    private fun invalidatesQueuedSpeech(page: TimelinePageFfi): Boolean {
-        val queued = host.controller.queuedMessagesSnapshot().associateBy { it.messageIdHex }
-        return page.messages.any { record ->
-            val message = queued[record.messageIdHex]
-            message != null &&
-                (
-                    record.deleted ||
-                        record.invalidationStatus != null ||
-                        message.presentationEntry?.sourceText?.let { it != record.plaintext } == true
-                )
-        }
-    }
+    private fun invalidatesQueuedSpeech(page: TimelinePageFfi): Boolean = sourceGuard.invalidates(host.controller, page)
 
     private suspend fun retryDeferredPage(
         subscription: ConversationTimelineSubscriptionHandle,
@@ -368,7 +358,7 @@ internal class TtsAutoReadContinuation(
     ): TimelinePageFfi? {
         host.awaitAppendReadiness()
         // Revalidate native edits/deletions rather than retrying captured rows.
-        val fresh = withContext(io) { subscription.snapshot() }
+        val fresh = subscription.latestInstalledWindow()?.page ?: withContext(io) { subscription.snapshot() }
         val reconciled = fresh?.let { reconcileAnchor(subscription, it, run) }
         if (reconciled == null) stopForGap(run)
         return reconciled
@@ -406,7 +396,10 @@ private suspend fun awaitTtsAutoReadUpdate(
             select {
                 nextWindow.onAwait { TtsAutoReadUpdate(it, true) }
                 readiness.onAwait {
-                    TtsAutoReadUpdate(withContext(io) { subscription.snapshot() }, false)
+                    TtsAutoReadUpdate(
+                        subscription.latestInstalledWindow()?.page ?: withContext(io) { subscription.snapshot() },
+                        false,
+                    )
                 }
             }
         } finally {

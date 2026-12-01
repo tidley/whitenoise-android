@@ -93,7 +93,7 @@ internal fun TtsAutoReadGroupActionRow(
     )
 }
 
-/** The three override choices: follow the global default (named by its current value), always on, always off. */
+/** Catch-up, visible-chat arrivals, off, or the device default. Selection applies immediately. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun TtsAutoReadPickerContent(
@@ -140,6 +140,19 @@ internal fun TtsAutoReadPickerContent(
                     Explanation(
                         stringResource(R.string.tts_auto_read_override_off),
                         stringResource(R.string.explanation_appearance_tts_auto_read_off),
+                    ),
+                ),
+        )
+        WhiteNoiseDialogChoiceRow(
+            title = stringResource(R.string.tts_auto_read_override_live),
+            enabled = enabled,
+            selected = selectedOverride == TtsAutoReadOverride.LIVE,
+            onClick = { onSelect(TtsAutoReadOverride.LIVE) },
+            modifier =
+                Modifier.explainOnLongPress(
+                    Explanation(
+                        stringResource(R.string.tts_auto_read_override_live),
+                        stringResource(R.string.explanation_tts_auto_read_live),
                     ),
                 ),
         )

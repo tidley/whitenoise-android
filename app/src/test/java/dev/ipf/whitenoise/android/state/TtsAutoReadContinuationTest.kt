@@ -25,6 +25,35 @@ import java.util.Locale
 import kotlin.coroutines.CoroutineContext
 
 class TtsAutoReadContinuationTest {
+    @Test
+    fun unrelatedArrivalDoesNotRevokeAManualEffectiveEditButALaterNativeEditDoes() =
+        runTest {
+            val original = timelineRecord("m1", 0uL, "Text m1.")
+            val host = Host(timelinePage(original))
+            val selected =
+                requireNotNull(
+                    projectTtsSpeakableEntry(
+                        TimelineProjector.toAppMessageRecord(original),
+                        editedText = "Locally selected edit.",
+                        senderDisplayName = "Alice",
+                        parseMarkdown = { original.contentTokens },
+                    ),
+                )
+            assertTrue(host.controller.speak(listOf(selected), Locale.US))
+            val session = host.controller.state.value.sessionId
+            val generation = host.controller.playbackCallbackGeneration()
+            host.start(this)
+            runCurrent()
+            host.windows.send(timelinePage(original, timelineRecord("m2", 1uL, "Text m2.")))
+            runCurrent()
+            assertEquals(listOf("m1", "m2"), host.controller.queuedMessageIds())
+            assertEquals(session, host.controller.state.value.sessionId)
+            assertEquals(generation, host.controller.playbackCallbackGeneration())
+            host.windows.send(timelinePage(original.copy(plaintext = "A different native edit.")))
+            runCurrent()
+            assertTrue(host.controller.state.value is TtsState.Idle)
+        }
+
     /** App-owned background projection has no fresh roster and must retain the session's resolved two-member policy. */
     @Test
     fun backgroundAppendRetainsTwoMemberNarrationWithoutACachedRosterOverride() =

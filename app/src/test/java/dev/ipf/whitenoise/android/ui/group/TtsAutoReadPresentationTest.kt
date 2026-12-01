@@ -9,6 +9,10 @@ class TtsAutoReadPresentationTest {
     @Test
     fun settingLabelResReflectsOverrideAndInheritedGlobal() {
         assertEquals(
+            R.string.tts_auto_read_override_live,
+            ttsAutoReadSettingLabelRes(TtsAutoReadOverride.LIVE, globalDefaultEnabled = false),
+        )
+        assertEquals(
             R.string.tts_auto_read_use_default_off,
             ttsAutoReadSettingLabelRes(null, globalDefaultEnabled = false),
         )

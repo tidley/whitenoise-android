@@ -33,6 +33,18 @@ class TtsAutoReadPreferencesTest {
     }
 
     @Test
+    fun liveModeIsExplicitPersistentAndAccountScoped() {
+        val prefs = TtsAutoReadPreferences(context)
+        prefs.setConversationOverride("account-a", "group-a", TtsAutoReadOverride.LIVE)
+        val restored = TtsAutoReadPreferences(context)
+        assertEquals(TtsAutoReadOverride.LIVE, restored.overrideFor("account-a", "group-a"))
+        assertTrue(restored.isConversationAutoRead("account-a", "group-a"))
+        assertFalse(restored.isConversationAutoRead("account-b", "group-a"))
+        restored.clearConversationOverride("account-a", "group-a")
+        assertFalse(TtsAutoReadPreferences(context).isConversationAutoRead("account-a", "group-a"))
+    }
+
+    @Test
     fun freshInstallDefaultsToGlobalOffAndInherit() {
         val prefs = TtsAutoReadPreferences(context)
 

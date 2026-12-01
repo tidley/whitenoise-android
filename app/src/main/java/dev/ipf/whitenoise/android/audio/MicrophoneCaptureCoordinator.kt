@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.audio
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 /**
  * Process-local lease for capture features that share Android's microphone.
  *
@@ -12,12 +15,17 @@ package dev.ipf.whitenoise.android.audio
 class MicrophoneCaptureCoordinator {
     private val lock = Any()
     private var owner: Any? = null
+    private val held = MutableStateFlow(false)
+
+    /** Published for playback admission; false only after the capture resource has been released. */
+    val isHeld = held.asStateFlow()
 
     fun tryAcquire(candidate: Any): Boolean =
         synchronized(lock) {
             when (owner) {
                 null -> {
                     owner = candidate
+                    held.value = true
                     true
                 }
                 candidate -> true
@@ -27,7 +35,10 @@ class MicrophoneCaptureCoordinator {
 
     fun release(candidate: Any) {
         synchronized(lock) {
-            if (owner === candidate) owner = null
+            if (owner === candidate) {
+                owner = null
+                held.value = false
+            }
         }
     }
 

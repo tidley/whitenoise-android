@@ -23,16 +23,172 @@ import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.marmotkit.SelectedMessageDraftFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.audio.tts.FakeSessionEngine
+import dev.ipf.whitenoise.android.audio.tts.FakeSessionFocus
+import dev.ipf.whitenoise.android.audio.tts.TtsController
+import dev.ipf.whitenoise.android.audio.tts.TtsSpeakableEntry
+import dev.ipf.whitenoise.android.audio.tts.TtsState
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class ConversationWindowHandleTest {
+    @Suppress("LongMethod") // Real adapter fixture and both deferral transitions stay in one contract scenario.
+    @Test
+    fun continuationReusesInstalledRevisionAfterDeferralAndTailReattachment() =
+        runTest {
+            for (detached in listOf(false, true)) {
+                val fake = FakeConversationWindow(snapshot(1uL, listOf("m1")))
+                val handle = FfiConversationWindowHandle(fake, release = fake::release)
+                val engine = FakeSessionEngine()
+                val player = TtsController(FakeSessionFocus(), maxChunkLength = 4_000)
+                player.attachEngine(engine)
+
+                fun entry(id: String) = TtsSpeakableEntry("sender", "Sender", id, messageIdHex = id, sourceText = id)
+                assertTrue(player.speak(listOf(entry("m1")), Locale.US))
+                player.pause()
+                val session = player.state.value.sessionId
+                val generation = player.playbackCallbackGeneration()
+                val ready = MutableStateFlow(false)
+                val host =
+                    object : TtsAutoReadContinuationHost {
+                        override val controller = player
+
+                        override fun owns(
+                            account: String,
+                            group: String,
+                            session: Long,
+                        ) = true
+
+                        override val appendDeferred get() = !detached && !ready.value
+
+                        override suspend fun awaitAppendReadiness() {
+                            ready.first { it }
+                        }
+
+                        override suspend fun awaitTailAttachment() {
+                            ready.first { it }
+                        }
+
+                        override fun allowsAppend() = !detached || ready.value
+
+                        override suspend fun open(
+                            account: String,
+                            group: String,
+                        ) = handle
+
+                        override suspend fun project(record: TimelineMessageRecordFfi) = entry(record.messageIdHex)
+                    }
+                TtsAutoReadContinuation(host, backgroundScope, StandardTestDispatcher(testScheduler))
+                    .start("account", "group", Locale.US)
+                runCurrent()
+                fake.emit(snapshot(2uL, listOf("m1", "m2", "m3")))
+                runCurrent()
+                assertEquals(listOf("m1"), player.queuedMessageIds())
+                assertNull(handle.snapshot())
+                if (detached) assertTrue(player.appendSpeech(entry("m2"), Locale.US))
+                ready.value = true
+                runCurrent()
+                assertEquals(listOf("m1", "m2", "m3"), player.queuedMessageIds())
+                assertTrue(player.state.value is TtsState.Paused)
+                assertEquals(session, player.state.value.sessionId)
+                assertEquals(generation, player.playbackCallbackGeneration())
+                assertEquals(1, engine.spoken.size)
+                player.stop()
+                runCurrent()
+                assertTrue(fake.released)
+            }
+        }
+
+    /** The real adapter consumes snapshot revisions once; live reading must reuse its installed page. */
+    @Suppress("LongMethod") // Real adapter fixture includes revision echoes and playback continuity in one scenario.
+    @Test
+    fun openChatReaderUsesRetainedWindowAfterArrivalInstallation() =
+        runTest {
+            val fake = FakeConversationWindow(snapshot(1uL, listOf("old")))
+            val handle = FfiConversationWindowHandle(fake, release = fake::release)
+            val engine = FakeSessionEngine()
+            val player = TtsController(FakeSessionFocus(), maxChunkLength = 4_000)
+            player.attachEngine(engine)
+            var ownedSession: Long? = null
+            val host =
+                object : TtsOpenChatReaderHost {
+                    override val controller = player
+
+                    override fun isCurrent() = true
+
+                    override fun ownsSpeech() = ownedSession == player.state.value.sessionId
+
+                    override fun isReady() = true
+
+                    override suspend fun awaitReady() = Unit
+
+                    override suspend fun open() = handle
+
+                    override suspend fun authorize(currentSource: () -> Boolean) = currentSource()
+
+                    override suspend fun project(record: TimelineMessageRecordFfi) =
+                        TtsSpeakableEntry("sender", "Sender", record.plaintext, messageIdHex = record.messageIdHex)
+
+                    override suspend fun start(
+                        entry: TtsSpeakableEntry,
+                        currentSource: () -> Boolean,
+                    ): Boolean =
+                        (currentSource() && player.speak(listOf(entry), Locale.US)).also {
+                            if (it) ownedSession = player.state.value.sessionId
+                        }
+
+                    override fun stopOwnedSpeech() {
+                        if (ownsSpeech()) player.stop()
+                    }
+                }
+            val job = backgroundScope.launch { TtsOpenChatReader(host, StandardTestDispatcher(testScheduler)).run() }
+            runCurrent()
+            val incoming =
+                snapshot(2uL, listOf("old", "new")).let { window ->
+                    window.copy(
+                        messages = window.messages.map { it.copy(timeline = it.timeline.copy(direction = "received")) },
+                    )
+                }
+            fake.emit(incoming)
+            runCurrent()
+            assertEquals(listOf("new"), player.queuedMessageIds())
+            assertNull(handle.snapshot())
+            val session = player.state.value.sessionId
+            val generation = player.playbackCallbackGeneration()
+            fake.emit(incoming)
+            fake.emit(snapshot(1uL, listOf("stale")))
+            fake.emit(
+                snapshot(3uL, listOf("old", "new", "next")).let { window ->
+                    window.copy(
+                        messages = window.messages.map { it.copy(timeline = it.timeline.copy(direction = "received")) },
+                    )
+                },
+            )
+            runCurrent()
+            assertEquals(listOf("new", "next"), player.queuedMessageIds())
+            assertEquals(session, player.state.value.sessionId)
+            assertEquals(generation, player.playbackCallbackGeneration())
+            assertEquals(2, engine.spoken.size)
+            job.cancel()
+            runCurrent()
+            assertTrue(player.state.value is TtsState.Idle)
+            assertTrue(fake.released)
+        }
+
     /** The initial replacement becomes the seam's page and its sidecar carries references and header. */
     @Test
     fun snapshotBecomesPageAndFrame() {

@@ -49,6 +49,7 @@ internal suspend fun projectTtsSpeakableEntry(
                 speechRoles = projection.speechRoles,
                 visibleLeaves = projection.visibleLeaves,
                 sourceText = source.text,
+                nativeSourceFingerprint = ttsSourceFingerprint(message.plaintext),
                 mentionPresentation = TtsMentionPresentation(names.toMap()),
             )
         }

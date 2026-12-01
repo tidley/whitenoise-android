@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.core.TimelineRowKind
 import dev.ipf.whitenoise.android.core.timelineRowKind
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
+import dev.ipf.whitenoise.android.state.TtsAutoReadOverride
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureTtsAccountOwner
 import dev.ipf.whitenoise.android.state.captureTtsAutoReadPolicy
@@ -126,6 +127,18 @@ internal fun ConversationTtsAutoReadEffects(
     entryFirstUnreadMessageId: String?,
     transcriptReadyToReveal: Boolean,
 ) {
+    val preferences by appState.ttsAutoReadPreferences.state.collectAsState()
+    val account = controller.boundAccountRef
+    val live =
+        account != null &&
+            preferences.overrides[
+                dev.ipf.whitenoise.android.state.TtsAutoReadPreferences
+                    .compositeKeyOrNull(account, controller.group.groupIdHex),
+            ] == TtsAutoReadOverride.LIVE
+    if (live) {
+        ConversationOpenChatReadAloudEffect(appState, controller, transcriptReadyToReveal)
+        return
+    }
     val lifecycleOwner = LocalContext.current.lifecycleOwner()
 
     /** Invalidates pending auto-read work when the account, chat, or policy changes. */

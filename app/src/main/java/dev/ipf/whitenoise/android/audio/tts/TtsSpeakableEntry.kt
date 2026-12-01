@@ -84,6 +84,8 @@ data class TtsSpeakableEntry(
     val mentionPresentation: TtsMentionPresentation? = null,
     /** Known roster size including self; null preserves introductions for an unresolved roster. */
     val conversationMemberCount: Int? = null,
+    /** Native body at selection time, before a local effective edit. Used only to detect later source changes. */
+    val nativeSourceFingerprint: String? = null,
 )
 
 // A hazard bound, not a feature knob: an inflated unread count would anchor

@@ -157,8 +157,11 @@ internal class AppReadAloud(
         val started = speakAloud(entries, locale, startSentenceIndex)
         if (started) {
             ttsAutoReadSessionKey = owner
-            ttsHistorySession.onConversationSessionStarted(host.activeAccountRef, groupIdHex)
-            host.activeAccountRef?.let { ttsAutoReadContinuation.start(it, groupIdHex, locale) }
+            ttsHistorySession.onConversationSessionStarted(
+                host.activeAccountRef,
+                groupIdHex,
+            )
+            startBackgroundContinuation(groupIdHex, locale)
         }
         return started
     }
@@ -242,8 +245,11 @@ internal class AppReadAloud(
                 ).also { started ->
                     if (started) {
                         ttsAutoReadSessionKey = owner
-                        ttsHistorySession.onConversationSessionStarted(ownerAccount, groupIdHex)
-                        ownerAccount?.let { ttsAutoReadContinuation.start(it, groupIdHex, locale) }
+                        ttsHistorySession.onConversationSessionStarted(
+                            ownerAccount,
+                            groupIdHex,
+                        )
+                        startBackgroundContinuation(groupIdHex, locale)
                     }
                 }
             } ?: false
@@ -265,6 +271,22 @@ internal class AppReadAloud(
 
     internal val ttsAutoReadPreferences = TtsAutoReadPreferences(appContext)
 
+    /** Visible-chat reading has its own subscription, cancelled when that surface is hidden. */
+    private fun startBackgroundContinuation(
+        groupIdHex: String,
+        locale: Locale,
+    ) {
+        val account = host.activeAccountRef ?: return
+        if (!isOpenChatReader(groupIdHex)) {
+            ttsAutoReadContinuation.start(account, groupIdHex, locale)
+        }
+    }
+
+    private fun isOpenChatReader(groupIdHex: String): Boolean =
+        host.activeAccountRef?.let {
+            ttsAutoReadPreferences.overrideFor(it, groupIdHex) == TtsAutoReadOverride.LIVE
+        } == true
+
     fun isConversationAutoRead(groupIdHex: String): Boolean {
         val accountRef = host.activeAccountRef ?: return false
         return conversationAutoReadFor(accountRef, groupIdHex)
@@ -285,10 +307,17 @@ internal class AppReadAloud(
         override: TtsAutoReadOverride?,
     ) {
         val accountRef = host.activeAccountRef ?: return
+        val previous = ttsAutoReadPreferences.overrideFor(accountRef, groupIdHex)
         if (override == null) {
             ttsAutoReadPreferences.clearConversationOverride(accountRef, groupIdHex)
         } else {
             ttsAutoReadPreferences.setConversationOverride(accountRef, groupIdHex, override)
+        }
+        if (previous != override &&
+            (previous == TtsAutoReadOverride.LIVE || override == TtsAutoReadOverride.LIVE) &&
+            ownsTtsAutoReadSession(groupIdHex)
+        ) {
+            stopOwnedTtsAutoReadSession()
         }
         reconcileOwnedTtsAutoReadSession()
     }

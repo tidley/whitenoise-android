@@ -42,6 +42,23 @@ class TtsAutoReadScreenshotTest {
     /** Resolves a string resource in the test context. */
     private fun string(resId: Int): String = app.getString(resId)
 
+    @Test
+    fun livePickerDark() {
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = true) {
+                Surface {
+                    TtsAutoReadPickerContent(
+                        globalDefaultEnabled = false,
+                        selectedOverride = TtsAutoReadOverride.LIVE,
+                        onSelect = {},
+                        modifier = Modifier.width(360.dp).testTag(PICKER_GALLERY_TAG),
+                    )
+                }
+            }
+        }
+        captureTag(PICKER_GALLERY_TAG, "tts_auto_read_live_picker_dark")
+    }
+
     /** Three picker states side by side: default, explicit on, explicit off. */
     @Test
     fun pickerSelectionGalleryLight() {

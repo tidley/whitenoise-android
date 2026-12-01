@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Global default and per-chat overrides for auto-reading the unread backlog on
- * open. Device-local UI state — never engine or shared group data.
+ * open, or explicitly reading incoming messages while the chat is open.
+ * Device-local UI state — never engine or shared group data.
  */
 @Suppress("TooManyFunctions") // Cohesive preference store + migration.
 class TtsAutoReadPreferences(
@@ -125,6 +126,11 @@ class TtsAutoReadPreferences(
                 .mapNotNull { normalizeStoredKeyOrNull(it) }
         return buildMap {
             onKeys.forEach { put(it, TtsAutoReadOverride.ON) }
+            preferences
+                .getStringSet(KEY_OVERRIDE_LIVE, emptySet())
+                .orEmpty()
+                .mapNotNull(::normalizeStoredKeyOrNull)
+                .forEach { put(it, TtsAutoReadOverride.LIVE) }
             // Corrupt prefs with the same key in both sets: OFF wins.
             offKeys.forEach { put(it, TtsAutoReadOverride.OFF) }
         }
@@ -141,6 +147,7 @@ class TtsAutoReadPreferences(
             .edit()
             .putStringSet(KEY_OVERRIDE_ON, onKeys)
             .putStringSet(KEY_OVERRIDE_OFF, offKeys)
+            .putStringSet(KEY_OVERRIDE_LIVE, overrides.filterValues { it == TtsAutoReadOverride.LIVE }.keys)
             .apply()
     }
 
@@ -159,6 +166,7 @@ class TtsAutoReadPreferences(
         private const val KEY_GLOBAL_DEFAULT = "globalDefaultEnabled"
         private const val KEY_OVERRIDE_ON = "overrideOnConversations"
         private const val KEY_OVERRIDE_OFF = "overrideOffConversations"
+        private const val KEY_OVERRIDE_LIVE = "overrideLiveConversations"
         private const val KEY_LEGACY_MIGRATED = "legacyBinaryMigrated"
 
         fun compositeKeyOrNull(
